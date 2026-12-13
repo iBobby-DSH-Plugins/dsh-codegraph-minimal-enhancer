@@ -166,10 +166,8 @@ interface ProjectWatch {
  *
  * The announcement is a durable user-role message, so a compaction that shadows
  * it makes the next step announce again. Tool visibility and the server's prompt
- * section are decided per agent from its session directory: `tools.restrict` needs the tool to be registered
- * already and takes effect from the next tool resolution, so it is applied when
- * an agent is created, whenever the tool registry changes, and — through
- * `ctx.fs.watch` — whenever a project's directories change.
+ * section are decided per Agent. Deny the inherited name before its MCP server
+ * loads, then refresh on directory changes and before subsequent steps.
  *
  * @param ctx - plugin context; every listener, mask, and watcher is released with it.
  * @param config - validated plugin configuration with defaults applied.
@@ -194,8 +192,8 @@ export function apply(ctx: Context, config: Required<Config>): void {
       masks.delete(agent)
       return
     }
-    // `restrict` throws for a name that is not a registered global tool, so wait for `tools/change` instead.
-    if (mask !== undefined || ctx.tools.get(toolName) === undefined) return
+    // PTC exposes only run_code at the root. A deny can precede the MCP registration.
+    if (mask !== undefined) return
     try {
       masks.set(agent, agent.ctx.tools.restrict({ deny: [toolName] }))
     } catch (error: unknown) {
@@ -215,7 +213,7 @@ export function apply(ctx: Context, config: Required<Config>): void {
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
     const presented = await next()
     if (context.agent === undefined || indexed.get(context.agent) !== false) return presented
-    const withoutInstructions = withoutSection(presented, instructionsSection)
+    const withoutInstructions = withoutSection(withoutSection(presented, instructionsSection), instructionsSection + ':tools')
     const sections = withoutInstructions.sections.map(section => section.name === RESOURCE_SERVERS_SECTION
       ? { ...section, text: withoutResourceServer(section.text, config.serverName) }
       : section)
@@ -694,18 +692,15 @@ export function apply(ctx: Context, config: Required<Config>): void {
   // The scope opens once both services are up and closes with them; a composition without them
   // (a headless Host) has no page to ask, and the announcement and the tool mask work as before.
   ctx.inject(['webServer', 'connection'], (scope) => {
-    /** Apply the fence every route starts with; true when the request was answered with a refusal. */
-    const rejected = (req: IncomingMessage, res: ServerResponse): boolean => {
-      const rejection = scope.connection.requestRejection(req)
-      if (rejection === undefined) return false
-      res.statusCode = rejection
-      res.end()
-      return true
-    }
     scope.effect(() => scope.webServer.register({
       kind: 'exact', path: STATUS_PATH,
-      handler: async (req, res) => {
-        if (rejected(req, res)) return
+      auth: 'required',
+      handler: async (req, res, peer) => {
+        if (peer?.principal.kind !== 'owner') {
+          res.writeHead(403)
+          res.end('owner access required')
+          return
+        }
         if (req.method !== 'GET') {
           sendMethodNotAllowed(res, 'GET')
           return
@@ -720,8 +715,13 @@ export function apply(ctx: Context, config: Required<Config>): void {
     }), `dsh-codegraph: GET ${STATUS_PATH}`)
     scope.effect(() => scope.webServer.register({
       kind: 'exact', path: INIT_PATH,
-      handler: async (req, res) => {
-        if (rejected(req, res)) return
+      auth: 'required',
+      handler: async (req, res, peer) => {
+        if (peer?.principal.kind !== 'owner') {
+          res.writeHead(403)
+          res.end('owner access required')
+          return
+        }
         if (req.method !== 'POST') {
           sendMethodNotAllowed(res, 'POST')
           return
@@ -756,16 +756,13 @@ export function apply(ctx: Context, config: Required<Config>): void {
     return undefined
   }, { global: true })
 
-  // The tool may register after its agents exist (an MCP server connecting), or re-register.
-  ctx.on('tools/change', refreshAgents, { global: true })
-
   ctx.on('agent/disposed', ({ agent }) => {
     masks.get(agent)?.()
     masks.delete(agent)
     pruneProjects()
   }, { global: true })
 
-  // DSH 0.2.2 records a host move of the session directory as `working-directory/change`.
+  // DSH records a host move of the session directory as `working-directory/change`.
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'working-directory/change') return
     const agent = ctx.agents.list().find(candidate => candidate.session === session)
