@@ -165,15 +165,24 @@ export function planInjection(scan: IndexScan, lastVisible: string | undefined):
 }
 
 /**
- * Remove one named section from an assembled presentation.
+ * Blank one named section of an assembled presentation.
+ *
+ * The host admits section text into a Session by comparison: a session that
+ * never saw the section is told nothing by empty text, and one that did reads
+ * the section's replacement notice once and nothing more, whereas a section
+ * that is merely omitted leaves its earlier text standing. The section keeps
+ * its name, order, and notices so the host withdraws it that way. A retirement
+ * the host itself rendered is already such a withdrawal and is left alone.
  *
  * @param presentation - the assembly handed to the `system-prompt/assemble` waterfall.
- * @param name - the section to drop.
- * @returns a presentation without that section, or the same object when it was absent.
+ * @param name - the section to blank.
+ * @returns a presentation whose named section has empty text, or the same object
+ *   when the section is absent, already blank, or retired.
  */
-export function withoutSection(presentation: PromptPresentation, name: string): PromptPresentation {
-  if (!presentation.sections.some(section => section.name === name)) return presentation
-  return { ...presentation, sections: presentation.sections.filter(section => section.name !== name) }
+export function blankSection(presentation: PromptPresentation, name: string): PromptPresentation {
+  const section = presentation.sections.find(candidate => candidate.name === name)
+  if (section === undefined || section.retire === true || section.text === '') return presentation
+  return { ...presentation, sections: presentation.sections.map(candidate => candidate === section ? { ...candidate, text: '' } : candidate) }
 }
 
 /**
@@ -181,7 +190,7 @@ export function withoutSection(presentation: PromptPresentation, name: string): 
  *
  * That text is host-owned: a fixed sentence ending in a JSON array of sorted
  * server names. Text of any other shape is returned unchanged, so a changed
- * host template loses the hiding without ever corrupting the prompt.
+ * host template leaves the server listed without ever corrupting the prompt.
  *
  * @param text - the section text as the host rendered it.
  * @param server - the server name to drop.

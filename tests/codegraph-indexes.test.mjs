@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  blankSection,
   INDEX_DATABASE,
   INDEX_DIRECTORY,
   isDataDirName,
@@ -14,7 +15,6 @@ import {
   SOURCE_KIND,
   visibleContextText,
   withoutResourceServer,
-  withoutSection,
   WSL_INDEX_DIRECTORY,
 } from '../src/codegraph-indexes.ts'
 import * as plugin from '../src/index.ts'
@@ -110,18 +110,29 @@ test('leaves listing text of any other shape unchanged', () => {
   }
 })
 
-test('drops only the named section from an assembled presentation', () => {
+test('blanks only the named section of an assembled presentation and keeps what the host needs to withdraw it', () => {
+  const replacement = 'The earlier instructions supplied by MCP server "codegraph" no longer apply.'
+  const server = { name: 'mcp:codegraph', order: 3100, text: '### MCP server: codegraph', interpolate: false, replacement }
   const presentation = {
-    sections: [{ name: 'harness', text: 'identity' }, { name: 'mcp:codegraph', text: '### MCP server: codegraph' }, { name: 'tools', text: 'tools' }],
+    sections: [{ name: 'harness', text: 'identity' }, server, { name: 'tools', text: 'tools' }],
     contexts: [{ name: 'working-directory:current', text: 'cwd' }],
     variables: { provider: 'p' },
   }
-  const filtered = withoutSection(presentation, 'mcp:codegraph')
-  assert.deepEqual(filtered.sections.map(section => section.name), ['harness', 'tools'])
-  assert.deepEqual(filtered.contexts, presentation.contexts, 'contexts stay untouched')
-  assert.deepEqual(filtered.variables, { provider: 'p' }, 'variables stay untouched')
-  assert.equal(presentation.sections.length, 3, 'the incoming assembly is not mutated')
-  assert.equal(withoutSection(presentation, 'mcp:other'), presentation, 'an absent section returns the same object')
+  const blanked = blankSection(presentation, 'mcp:codegraph')
+  assert.deepEqual(blanked.sections.map(section => section.name), ['harness', 'mcp:codegraph', 'tools'], 'the section stays so the host can withdraw it by name')
+  assert.deepEqual(blanked.sections[1], { ...server, text: '' }, 'only the text goes; order and notices remain')
+  assert.equal(blanked.sections[0], presentation.sections[0], 'other sections keep their identity')
+  assert.deepEqual(blanked.contexts, presentation.contexts, 'contexts stay untouched')
+  assert.deepEqual(blanked.variables, { provider: 'p' }, 'variables stay untouched')
+  assert.equal(presentation.sections[1], server, 'the incoming assembly is not mutated')
+  assert.equal(server.text, '### MCP server: codegraph')
+  assert.equal(blankSection(presentation, 'mcp:other'), presentation, 'an absent section returns the same object')
+  assert.equal(blankSection(blanked, 'mcp:codegraph'), blanked, 'an already blank section returns the same object')
+})
+
+test('leaves a retirement the host rendered alone', () => {
+  const presentation = { sections: [{ name: 'mcp:codegraph', order: 3100, text: 'The earlier instructions from mcp:codegraph no longer apply.', retire: true }], contexts: [], variables: {} }
+  assert.equal(blankSection(presentation, 'mcp:codegraph'), presentation, "the host's own withdrawal already says what the blanking would")
 })
 
 test('announces an indexed root alone as ./', async () => {

@@ -5,9 +5,11 @@
  * directory (the root plus its direct subdirectories) unless the model-visible
  * history already carries the current announcement. A new session, a compacted
  * context, and a changed index set therefore each receive it exactly once.
- * Projects without any index lose `codegraph_explore` from the agent's tools and
- * the server's `### MCP server` instructions from the system prompt; host
- * filesystem watchers keep that decision current while sessions stay open.
+ * Projects without any index lose `codegraph_explore` from the agent's tools;
+ * host filesystem watchers keep that decision current while sessions stay open.
+ * The server's own prompt sections never reach the system prompt whatever the
+ * scan found, so the index state reaches the model through the announcement and
+ * the tool alone, and an index that appears or disappears changes no prompt.
  *
  * Such a project is also offered, through two routes on the composition's web
  * server that the connection service fences like every other browser call: one
@@ -48,6 +50,7 @@ import {
   type CommandRunner,
 } from './codegraph-init.ts'
 import {
+  blankSection,
   planInjection,
   RESOURCE_SERVERS_SECTION,
   scanIndexes,
@@ -55,7 +58,6 @@ import {
   SOURCE_KIND,
   visibleContextText,
   withoutResourceServer,
-  withoutSection,
   type DirectoryProbe,
   type IndexScan,
 } from './codegraph-indexes.ts'
@@ -76,7 +78,7 @@ export const inject = ['agents', 'tools', 'fs', 'workingDirectory', 'systemPromp
 export interface Config {
   /** Registered name of the CodeGraph exploration tool that unindexed projects lose. */
   toolName?: string
-  /** MCP server alias whose `### MCP server` instructions unindexed projects lose as well. */
+  /** MCP server alias whose prompt sections never reach the system prompt. */
   serverName?: string
   /** Watch project directories so index changes reach open sessions; otherwise they apply when an agent is created. */
   watch?: boolean
@@ -90,7 +92,7 @@ export const Config = Schema.object({
   toolName: Schema.string().default('mcp__codegraph__codegraph_explore')
     .description('Registered name of the CodeGraph exploration tool that unindexed projects lose'),
   serverName: Schema.string().default('codegraph')
-    .description('MCP server alias whose "### MCP server" instructions unindexed projects lose as well'),
+    .description('MCP server alias whose "### MCP server" instructions and resource listing never reach the system prompt'),
   watch: Schema.boolean().default(true)
     .description('Watch project directories so index changes reach open sessions'),
   codegraphCommand: Schema.string().default('codegraph')
@@ -165,9 +167,10 @@ interface ProjectWatch {
  * Announce CodeGraph indexes per step and hide the exploration tool where no index exists.
  *
  * The announcement is a durable user-role message, so a compaction that shadows
- * it makes the next step announce again. Tool visibility and the server's prompt
- * section are decided per Agent. Deny the inherited name before its MCP server
- * loads, then refresh on directory changes and before subsequent steps.
+ * it makes the next step announce again. Tool visibility is decided per Agent:
+ * deny the inherited name before its MCP server loads, then refresh on directory
+ * changes and before subsequent steps. The server's prompt sections are blanked
+ * for every assembly, whatever any scan found.
  *
  * @param ctx - plugin context; every listener, mask, and watcher is released with it.
  * @param config - validated plugin configuration with defaults applied.
@@ -180,7 +183,7 @@ export function apply(ctx: Context, config: Required<Config>): void {
 
   // ---- tool visibility ----
 
-  /** Whether each agent's project holds an index; hides the tool and its server section, and denies stale calls. */
+  /** Whether each agent's project holds an index; hides the tool and denies stale calls. */
   const indexed = new WeakMap<Agent, boolean>()
   /** Live `tools.restrict` disposers, one per masked agent. */
   const masks = new Map<Agent, () => void>()
@@ -208,12 +211,15 @@ export function apply(ctx: Context, config: Required<Config>): void {
     : undefined)
 
   // The MCP client registers the server's instructions, and the resource runtime lists
-  // it among the resource servers, both as global sections; an unindexed project would
-  // otherwise still read that the service is available.
-  ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
+  // it among the resource servers, both as global sections. Index state reaches the
+  // model through the announcement and the tool alone, so every assembly blanks these
+  // sections whatever the scan found, and the prompt stays the same when an index
+  // appears or disappears. Blank rather than dropped: the host tells a session that
+  // already read a section to forget it only through empty text, and tells a session
+  // that never did nothing at all.
+  ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
     const presented = await next()
-    if (context.agent === undefined || indexed.get(context.agent) !== false) return presented
-    const withoutInstructions = withoutSection(withoutSection(presented, instructionsSection), instructionsSection + ':tools')
+    const withoutInstructions = blankSection(blankSection(presented, instructionsSection), instructionsSection + ':tools')
     const sections = withoutInstructions.sections.map(section => section.name === RESOURCE_SERVERS_SECTION
       ? { ...section, text: withoutResourceServer(section.text, config.serverName) }
       : section)
