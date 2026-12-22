@@ -1,6 +1,6 @@
 {
   "name": "dsh-codegraph",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Announce CodeGraph indexes in DeepSeek Harness sessions, offer to create a missing one, hide codegraph_explore where no index exists, and sync every known index after each round",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
