@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Announce CodeGraph indexes in DeepSeek Harness sessions, offer to create a missing one, hide codegraph_explore where no index exists, and sync every known index after each round",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -19,7 +19,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "dsh": {
     "bundle": {

@@ -100,3 +100,7 @@ pnpm check
 - 是否更新了索引是从 CLI 输出（`Synced N changed files` / `Already up to date`）读出的；CLI 输出格式变化时同步照常执行，只是这样的更新不再被报告。
 - 同步的结果与失败靠宿主的任务列表呈现（`jobs` 服务，0.3.0-rc.2 的 Desktop 与 web 组合都提供）；没有它的组合里只有插件日志，而 Desktop 的界面不显示插件日志。报告只出现在归属会话顶部的后台任务列表里，不在对话里占一行。
 - 一轮结束指 agent 进入空闲；Host 退出时被直接销毁、没有经过空闲状态的 agent 不会触发同步。
+
+## 许可
+
+本仓库原创代码与文档采用 [MITNC-1.0](LICENSE)。`src/client.ts` 中改编自 DeepSeek Harness 的 toast 样式与展示逻辑继续采用 MIT 许可，详见 [第三方及许可声明](THIRD_PARTY_NOTICES.md)。
