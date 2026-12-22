@@ -13,7 +13,7 @@ const release = realpathSync(scratch)
 try {
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
   // Rebuild from this working tree's candidate sources in isolation; lib/ is never rebuilt in place here.
-  for (const name of ['src', 'scripts', 'tests', 'package.json', 'pnpm-lock.yaml', 'cordis.patch.yml', 'tsconfig.json', 'tsconfig.host.json', 'tsconfig.client.json', 'locale', 'icon.svg', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+  for (const name of ['src', 'scripts', 'tests', 'package.json', 'pnpm-lock.yaml', 'cordis.patch.yml', 'tsconfig.json', 'tsconfig.host.json', 'tsconfig.client.json', 'locale', 'icon.svg', 'README.md', 'README.en.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
     cpSync(join(root, name), join(scratch, name), { recursive: true })
   }
   const run = (cmd, args) => execFileSync(cmd, args, { cwd: scratch, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
@@ -34,10 +34,10 @@ try {
 
   const tarball = run('pnpm', ['pack']).trim().split('\n').at(-1)
   const packed = run('tar', ['-tzf', tarball]).trim().split('\n')
-  for (const name of [manifest.exports['.'], manifest.exports['./client'], manifest.exports['./icon'], manifest.dsh.bundle.patch, './lib/index.js.map', './lib/client.js.map', './locale/en.json', './locale/zh.json', './README.md', './LICENSE', './THIRD_PARTY_NOTICES.md']) {
+  for (const name of [manifest.exports['.'], manifest.exports['./client'], manifest.exports['./icon'], manifest.dsh.bundle.patch, './lib/index.js.map', './lib/client.js.map', './locale/en.json', './locale/zh.json', './README.md', './README.en.md', './LICENSE', './THIRD_PARTY_NOTICES.md']) {
     assert.ok(packed.includes('package/' + name.slice(2)), `Missing delivery file: ${name}`)
   }
-  const allowed = new Set(['package/package.json', 'package/cordis.patch.yml', 'package/README.md', 'package/LICENSE', 'package/THIRD_PARTY_NOTICES.md', 'package/icon.svg', 'package/locale/en.json', 'package/locale/zh.json'])
+  const allowed = new Set(['package/package.json', 'package/cordis.patch.yml', 'package/README.md', 'package/README.en.md', 'package/LICENSE', 'package/THIRD_PARTY_NOTICES.md', 'package/icon.svg', 'package/locale/en.json', 'package/locale/zh.json'])
   assert.ok(packed.every(path => allowed.has(path) || path.startsWith('package/lib/') || path.startsWith('package/src/')), `Unexpected packed file: ${packed.filter(path => !allowed.has(path) && !path.startsWith('package/lib/') && !path.startsWith('package/src/')).join(', ')}`)
   const packedManifest = JSON.parse(run('tar', ['-xOzf', tarball, 'package/package.json']))
   assert.deepEqual(packedManifest.exports, manifest.exports)
